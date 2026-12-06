@@ -128,9 +128,21 @@ struct NetworkTests {
 
         await channel.refreshLogoIfNeeded()
 
-        #expect(StubURLProtocol.requests.count == 1)
+        #expect(StubURLProtocol.requests.map(\.scheme) == ["https", "http"])
         #expect(channel.logoData == Data([1]))
         #expect(try #require(channel.logoCheckedAt).timeIntervalSinceNow > -60)
+    }
+
+    @Test("A logo host without https is downloaded over http")
+    func httpFallback() async throws {
+        let logo = try TestImage.png(width: 64, height: 64)
+        StubURLProtocol.respond { url in url.scheme == "http" ? (200, logo) : (404, Data()) }
+        let channel = channelWithLogo()
+
+        await channel.refreshLogoIfNeeded()
+
+        #expect(StubURLProtocol.requests.map(\.absoluteString) == [Self.logoURL, "http://logos.test/station.png"])
+        #expect(channel.logoData != nil)
     }
 
     @Test("A downloaded page that isn't an image keeps the old logo")
@@ -153,7 +165,7 @@ struct NetworkTests {
 
         await channel.refreshLogoIfNeeded()
 
-        #expect(StubURLProtocol.requests.count == (expectRequest ? 1 : 0))
+        #expect(StubURLProtocol.requests.count == (expectRequest ? 2 : 0))  // https, then http
     }
 
     @Test("A station without a logo URL never makes a request")

@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 @Suite("Station logos")
 struct StationLogoTests {
-    @Test("http logo URLs are upgraded to https, since App Transport Security blocks http")
+    @Test("http logo URLs are upgraded to https; downloads fall back to http")
     func upgradesHTTP() {
         #expect(URL.stationLogo("http://radio.example/logo.png")?.absoluteString == "https://radio.example/logo.png")
         #expect(URL.stationLogo("https://radio.example/logo.png?v=2")?.absoluteString == "https://radio.example/logo.png?v=2")

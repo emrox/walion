@@ -37,9 +37,7 @@ extension Channel {
         if let logoCheckedAt, Date.now.timeIntervalSince(logoCheckedAt) < maxAge { return }
         guard let url = URL.stationLogo(faviconURL) else { return }
         logoCheckedAt = .now  // first, so a row shown twice doesn't download twice
-        guard let (data, response) = try? await URLSession.shared.data(from: url),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let thumbnail = LogoImage.thumbnail(from: data) else { return }
+        guard let thumbnail = await LogoImage.download(url) else { return }
         logoData = thumbnail
     }
 }

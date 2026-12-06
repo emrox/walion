@@ -259,7 +259,7 @@ final class RadioPlayer {
             return
         }
         Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
+            guard let data = await LogoImage.download(url),
                   let image = Self.artwork(from: data) else { return }
             artwork = (url, image)
             publishNowPlaying()

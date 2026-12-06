@@ -2,30 +2,32 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A station logo: the cached copy when there is one, otherwise loaded from `url`.
+/// A station logo: the cached copy when there is one, otherwise downloaded from `url`.
 struct StationLogo: View {
     var data: Data?
     var url: URL?
+    @State private var downloaded: Data?
 
     var body: some View {
         Group {
-            if let image = data.flatMap(LogoImage.image) {
+            if let image = (data ?? downloaded).flatMap(LogoImage.image) {
                 image.resizable().scaledToFit()
             } else {
-                AsyncImage(url: url) { image in
-                    image.resizable().scaledToFit()
-                } placeholder: {
-                    Image(systemName: "radio").foregroundStyle(.secondary)
-                }
+                Image(systemName: "radio").foregroundStyle(.secondary)
             }
         }
         .frame(width: 40, height: 40)
+        .task(id: url) {
+            downloaded = nil  // rows get reused for other stations
+            guard data == nil, let url else { return }
+            downloaded = await LogoImage.download(url)
+        }
     }
 }
 
 extension URL {
-    /// Many station logos are plain http, which App Transport Security blocks.
-    /// Most of those hosts serve the same file over https.
+    /// Many station logos are listed as plain http. Most of those hosts serve the same
+    /// file over https, so that's tried first; `LogoImage.download` falls back to http.
     nonisolated static func stationLogo(_ string: String) -> URL? {
         guard var components = URLComponents(string: string), components.host != nil else { return nil }
         if components.scheme == "http" { components.scheme = "https" }
@@ -37,6 +39,22 @@ extension URL {
 /// 1500 px photos. The cache keeps one image of at most 512 px: sharp enough for the lock
 /// screen, small and quick to draw in every row. PNG when it has transparency, else JPEG.
 nonisolated enum LogoImage {
+    /// Downloads a logo and returns its thumbnail. If the https address fails,
+    /// tries plain http: not every logo host that `URL.stationLogo` upgraded has https.
+    @concurrent static func download(_ url: URL) async -> Data? {
+        var http = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        http?.scheme = "http"
+        for candidate in [url, http?.url].compactMap(\.self) where !Task.isCancelled {
+            if let (data, response) = try? await URLSession.shared.data(from: candidate),
+               (response as? HTTPURLResponse)?.statusCode == 200,
+               let thumbnail = thumbnail(from: data) {
+                return thumbnail
+            }
+            if url.scheme == "http" { break }  // nothing else to try
+        }
+        return nil
+    }
+
     static func thumbnail(from data: Data) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               CGImageSourceGetCount(source) > 0 else { return nil }

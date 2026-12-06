@@ -2,10 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Many radio streams are plain http. Allow that for media only. -->
+	<!-- Many radio streams are plain http. The media-only exception (NSAllowsArbitraryLoadsForMedia)
+	     does not cover them: AVPlayer still fails with -1022 on iOS 26. So allow http app-wide. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoadsInMedia</key>
+		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
 	<!-- Keep playing on iOS when the app is in the background or the screen is locked. -->
