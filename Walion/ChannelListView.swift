@@ -73,7 +73,9 @@ struct ChannelRow: View {
             player.play(channel)
         } label: {
             HStack {
-                StationRow(name: channel.name, favicon: channel.faviconURL, logo: channel.logoData, detail: channel.country)
+                StationRow(name: channel.name, favicon: channel.faviconURL, logo: channel.logoData,
+                           languages: channel.languageCodes, codec: channel.codec, bitrate: channel.bitrate,
+                           country: channel.country)
                 Spacer()
                 if player.isPlaying && player.current?.id == channel.stationID {
                     if player.isLoading {
@@ -95,7 +97,10 @@ struct StationRow: View {
     let name: String
     let favicon: String
     var logo: Data? = nil
-    let detail: String
+    let languages: String
+    let codec: String
+    let bitrate: Int
+    let country: String
 
     var body: some View {
         HStack {
@@ -103,8 +108,39 @@ struct StationRow: View {
 
             VStack(alignment: .leading) {
                 Text(name).lineLimit(1)
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 4) {
+                    ForEach(Self.tags(languages: languages, codec: codec, bitrate: bitrate), id: \.text) { tag in
+                        Self.capsule(tag.symbol, tag.text).fixedSize()
+                    }
+                    if !country.isEmpty {
+                        Self.capsule("mappin", country)  // gets what's left, cut with "…"
+                    }
+                }
+                .imageScale(.small)
+                .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private static func capsule(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 2) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            Text(text).lineLimit(1)
+        }
+        .font(.caption2.weight(.medium))
+        .padding(.horizontal, 5)
+        .padding(.vertical, 1)
+        .overlay(Capsule().stroke(.secondary.opacity(0.6), lineWidth: 0.5))
+    }
+
+    /// Tags before the country, for example "DE/EN" and "MP3 128 kbps". Unknown values are left out.
+    static func tags(languages: String, codec: String, bitrate: Int) -> [(symbol: String, text: String)] {
+        let languages = languages.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces).uppercased() }
+            .joined(separator: "/")
+        let format = [codec == "UNKNOWN" ? "" : codec, bitrate > 0 ? "\(bitrate) kbps" : ""]
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return [("globe", languages), ("waveform", format)].filter { !$0.text.isEmpty }
     }
 }

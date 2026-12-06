@@ -5,10 +5,13 @@ import SwiftData
 @Model
 final class Channel {
     @Attribute(.unique) var stationID: String
-    var name: String
-    var streamURL: String
-    var faviconURL: String
-    var country: String
+    var name = ""
+    var streamURL = ""
+    var faviconURL = ""
+    var country = ""
+    var languageCodes = ""
+    var codec = ""
+    var bitrate = 0
     var addedAt = Date.now
     /// When this channel last started playing, for "Recently Played".
     var lastPlayedAt: Date?
@@ -21,10 +24,45 @@ final class Channel {
     init(_ result: SearchResult, position: Int = 0) {
         self.position = position
         stationID = result.id
+        update(from: result)
+    }
+
+    /// Takes the station's current details from radio-browser.
+    func update(from result: SearchResult) {
+        if faviconURL != result.favicon { logoCheckedAt = nil }  // new logo: download it when next shown
         name = result.name
         streamURL = result.urlResolved
         faviconURL = result.favicon
         country = result.country
+        languageCodes = result.languagecodes
+        codec = result.codec
+        bitrate = result.bitrate
+    }
+
+    /// Once per app version, updates all saved channels from radio-browser: details that older
+    /// versions didn't save (languages, codec, bitrate), and stations that moved their stream or
+    /// changed their logo. Runs again on the next launch if it fails.
+    @MainActor static func refreshAllIfNewVersion(in context: ModelContext, version: String = Bundle.main.appVersion,
+                                                  defaults: UserDefaults = .standard) async {
+        let key = "channelsRefreshedForVersion"
+        guard defaults.string(forKey: key) != version else { return }
+        let channels = (try? context.fetch(FetchDescriptor<Channel>())) ?? []
+        if !channels.isEmpty {
+            guard let results = try? await RadioBrowser.stations(ids: channels.map(\.stationID)) else { return }
+            let byID = Dictionary(results.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for channel in channels {
+                if let result = byID[channel.stationID] { channel.update(from: result) }
+            }
+            try? context.save()
+        }
+        defaults.set(version, forKey: key)
+    }
+}
+
+extension Bundle {
+    /// "0.1 (1)": changes with every release or build number.
+    var appVersion: String {
+        "\(infoDictionary?["CFBundleShortVersionString"] as? String ?? "") (\(infoDictionary?["CFBundleVersion"] as? String ?? ""))"
     }
 }
 

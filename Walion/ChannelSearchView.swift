@@ -48,7 +48,8 @@ struct ChannelSearchView: View {
             Task { await channel.refreshLogoIfNeeded() }
         } label: {
             HStack {
-                StationRow(name: result.name, favicon: result.favicon, detail: detail(result))
+                StationRow(name: result.name, favicon: result.favicon, languages: result.languagecodes,
+                           codec: result.codec, bitrate: result.bitrate, country: result.country)
                 Spacer()
                 Image(systemName: isSaved ? "checkmark.circle.fill" : "plus.circle")
                     .foregroundStyle(.tint)
@@ -67,11 +68,6 @@ struct ChannelSearchView: View {
         } else if results.isEmpty {
             ContentUnavailableView.search(text: query)
         }
-    }
-
-    private func detail(_ result: SearchResult) -> String {
-        let format = result.bitrate > 0 ? "\(result.codec) \(result.bitrate) kbps" : result.codec
-        return [result.country, format].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// Debounced: `.task(id:)` cancels the previous run on every keystroke,

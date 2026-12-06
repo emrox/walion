@@ -8,16 +8,29 @@ struct ChannelTests {
     @Test("A saved channel takes its details from the search result")
     func createdFromSearchResult() {
         let result = SearchResult(stationuuid: "id-1", name: "ByteFM", urlResolved: "https://stream.example/byte",
-                                  favicon: "http://byte.example/logo.png", country: "Germany", codec: "MP3", bitrate: 192)
+                                  favicon: "http://byte.example/logo.png", country: "Germany", languagecodes: "de,en", codec: "MP3", bitrate: 192)
         let channel = Channel(result, position: 4)
         #expect(channel.stationID == "id-1")
         #expect(channel.name == "ByteFM")
         #expect(channel.streamURL == "https://stream.example/byte")
         #expect(channel.faviconURL == "http://byte.example/logo.png")
         #expect(channel.country == "Germany")
+        #expect(channel.languageCodes == "de,en")
+        #expect(channel.codec == "MP3")
+        #expect(channel.bitrate == 192)
         #expect(channel.position == 4)
         #expect(channel.lastPlayedAt == nil)
         #expect(channel.logoData == nil)
+    }
+
+    @Test("Station tags: languages, codec and bitrate, leaving out unknown values", arguments: [
+        ("de,en", "MP3", 128, ["DE/EN", "MP3 128 kbps"]),
+        ("en", "AAC+", 0, ["EN", "AAC+"]),
+        ("", "UNKNOWN", 96, ["96 kbps"]),
+        ("", "UNKNOWN", 0, []),
+    ])
+    func tags(languages: String, codec: String, bitrate: Int, expected: [String]) {
+        #expect(StationRow.tags(languages: languages, codec: codec, bitrate: bitrate).map(\.text) == expected)
     }
 
     @Test("New channels go to the end of the list", arguments: [
@@ -81,6 +94,6 @@ struct ChannelTests {
 
     private var sampleResult: SearchResult {
         SearchResult(stationuuid: UUID().uuidString, name: "X", urlResolved: "https://s.example/x",
-                     favicon: "", country: "", codec: "", bitrate: 0)
+                     favicon: "", country: "", languagecodes: "", codec: "", bitrate: 0)
     }
 }

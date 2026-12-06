@@ -7,12 +7,12 @@ import Testing
 struct NetworkTests {
     nonisolated static let apiHost = "api.radio-browser.test"
 
-    /// radio-browser as the stub plays it: a server list, then search and play-count endpoints.
+    /// radio-browser as the stub plays it: a server list, then station lists (search and by ID) and play counts.
     static func radioBrowser(search: (status: Int, body: String)) -> StubURLProtocol.Handler {
         { url in
             switch url.path() {
             case "/json/servers": (200, Data(#"[{"ip":"1.2.3.4","name":"\#(apiHost)"}]"#.utf8))
-            case "/json/stations/search": (search.status, Data(search.body.utf8))
+            case "/json/stations/search", "/json/stations/byuuid": (search.status, Data(search.body.utf8))
             case let path where path.hasPrefix("/json/url/"): (200, Data(#"{"ok":true}"#.utf8))
             default: (404, Data())
             }
@@ -22,9 +22,9 @@ struct NetworkTests {
     static let searchJSON = """
     [{"changeuuid":"x","stationuuid":"s-1","name":"ByteFM (192k)","url":"http://byte.example/m3u",
       "url_resolved":"https://byte.example/stream","homepage":"","favicon":"https://byte.example/logo.png",
-      "tags":"indie","country":"Germany","countrycode":"DE","codec":"MP3","bitrate":192,"hls":0,"votes":10},
+      "tags":"indie","country":"Germany","countrycode":"DE","languagecodes":"de,en","codec":"MP3","bitrate":192,"hls":0,"votes":10},
      {"stationuuid":"s-2","name":"Jazz","url_resolved":"http://jazz.example/live","favicon":"",
-      "country":"","codec":"AAC","bitrate":0}]
+      "country":"","languagecodes":"","codec":"AAC","bitrate":0}]
     """
 
     // MARK: radio-browser
@@ -39,6 +39,7 @@ struct NetworkTests {
         #expect(results[0].urlResolved == "https://byte.example/stream")
         #expect(results[0].favicon == "https://byte.example/logo.png")
         #expect(results[0].country == "Germany")
+        #expect(results[0].languagecodes == "de,en")
         #expect(results[0].codec == "MP3")
         #expect(results[0].bitrate == 192)
 
@@ -176,5 +177,51 @@ struct NetworkTests {
         await channel.refreshLogoIfNeeded()
 
         #expect(StubURLProtocol.requests.isEmpty)
+    }
+
+    // MARK: Refresh after an update
+
+    @Test("After an update, saved channels get the station's current details, once per version")
+    func refreshAfterUpdate() async throws {
+        StubURLProtocol.respond(with: Self.radioBrowser(search: (200, Self.searchJSON)))
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let channel = makeChannel("s-1", stream: URL(string: "http://old.example/stream")!, favicon: "http://old.example/logo.png")
+        channel.languageCodes = ""  // saved by a version without languages
+        channel.logoCheckedAt = .now
+        context.insert(channel)
+
+        await Channel.refreshAllIfNewVersion(in: context, version: "1.1 (5)", defaults: defaults)
+
+        let request = try #require(StubURLProtocol.requests.last)
+        #expect(request.path() == "/json/stations/byuuid")
+        #expect(URLComponents(url: request, resolvingAgainstBaseURL: false)?.queryItems == [URLQueryItem(name: "uuids", value: "s-1")])
+        #expect(channel.streamURL == "https://byte.example/stream")
+        #expect(channel.languageCodes == "de,en")
+        #expect(channel.bitrate == 192)
+        #expect(channel.faviconURL == "https://byte.example/logo.png")
+        #expect(channel.logoCheckedAt == nil)  // new logo URL: downloaded when next shown
+
+        let count = StubURLProtocol.requests.count
+        await Channel.refreshAllIfNewVersion(in: context, version: "1.1 (5)", defaults: defaults)
+        #expect(StubURLProtocol.requests.count == count)
+    }
+
+    @Test("A failed refresh keeps the channels and tries again on the next launch")
+    func failedRefreshRetries() async throws {
+        StubURLProtocol.respond(with: Self.radioBrowser(search: (503, "")))
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let channel = makeChannel("s-1", stream: URL(string: "http://old.example/stream")!)
+        context.insert(channel)
+
+        await Channel.refreshAllIfNewVersion(in: context, version: "1.1 (5)", defaults: defaults)
+        #expect(channel.streamURL == "http://old.example/stream")
+
+        StubURLProtocol.respond(with: Self.radioBrowser(search: (200, Self.searchJSON)))
+        await Channel.refreshAllIfNewVersion(in: context, version: "1.1 (5)", defaults: defaults)
+        #expect(channel.streamURL == "https://byte.example/stream")
     }
 }

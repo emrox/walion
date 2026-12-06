@@ -7,6 +7,8 @@ nonisolated struct SearchResult: Decodable, Identifiable, Sendable {
     let urlResolved: String
     let favicon: String
     let country: String
+    /// Comma-separated ISO 639 codes, for example "de,en". Often empty.
+    let languagecodes: String
     let codec: String
     let bitrate: Int
 
@@ -38,6 +40,19 @@ enum RadioBrowser {
                 URLQueryItem(name: "order", value: "clickcount"),
                 URLQueryItem(name: "reverse", value: "true"),
             ])
+        return try await stations(at: url)
+    }
+
+    /// Current details of saved stations. Stations radio-browser no longer lists are left out.
+    static func stations(ids: [String]) async throws -> [SearchResult] {
+        // ponytail: one GET, fine for a few hundred IDs; split into chunks if lists ever get longer.
+        let url = await server.value
+            .appending(path: "json/stations/byuuid")
+            .appending(queryItems: [URLQueryItem(name: "uuids", value: ids.joined(separator: ","))])
+        return try await stations(at: url)
+    }
+
+    private static func stations(at url: URL) async throws -> [SearchResult] {
         let (data, response) = try await URLSession.shared.data(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw URLError(.badServerResponse)

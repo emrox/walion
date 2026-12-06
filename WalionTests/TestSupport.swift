@@ -25,7 +25,7 @@ func waitUntil(
 /// A saved channel as the app creates it from a search result.
 func makeChannel(_ id: String, stream: URL, favicon: String = "") -> Channel {
     Channel(SearchResult(stationuuid: id, name: id, urlResolved: stream.absoluteString,
-                         favicon: favicon, country: "Germany", codec: "MP3", bitrate: 128))
+                         favicon: favicon, country: "Germany", languagecodes: "de", codec: "MP3", bitrate: 128))
 }
 
 func makeInMemoryContainer() throws -> ModelContainer {

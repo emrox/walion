@@ -40,6 +40,11 @@ struct HomeView: View {
             .navigationTitle("Walion")
         }
         .safeAreaInset(edge: .bottom) { NowPlayingBar() }
+        .task {
+            // Unit tests run inside the app and stub the network; this would race them for it.
+            guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+            await Channel.refreshAllIfNewVersion(in: context)
+        }
         // Lives here, not in a list view, so lock-screen next/previous counts too.
         .onChange(of: player.playing) {
             guard let id = player.playing?.id else { return }
