@@ -27,6 +27,7 @@ enum RadioBrowser {
         return URL(string: "https://de1.api.radio-browser.info")!
     }
 
+    /// An empty name lists the most played stations.
     static func search(name: String) async throws -> [SearchResult] {
         let url = await server.value
             .appending(path: "json/stations/search")

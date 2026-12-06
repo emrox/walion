@@ -13,29 +13,20 @@ struct ChannelSearchView: View {
     var body: some View {
         let saved = Set(channels.map(\.stationID))
         NavigationStack {
-            List(results) { result in
-                let isSaved = saved.contains(result.id)
-                Button {
-                    let channel = Channel(result, position: Channel.nextPosition(after: channels))
-                    context.insert(channel)
-                    Task { await channel.refreshLogoIfNeeded() }
-                } label: {
-                    HStack {
-                        StationRow(name: result.name, favicon: result.favicon, detail: detail(result))
-                        Spacer()
-                        Image(systemName: isSaved ? "checkmark.circle.fill" : "plus.circle")
-                            .foregroundStyle(.tint)
+            List {
+                Section {
+                    ForEach(results) { result in
+                        row(result, isSaved: saved.contains(result.id))
                     }
-                    .contentShape(Rectangle())
+                } header: {
+                    if term.isEmpty && !results.isEmpty { Text("Most Played") }
                 }
-                .buttonStyle(.plain)
-                .disabled(isSaved)
             }
             .opacity(isLoading ? 0.4 : 1)  // old results stay visible but dimmed while searching
             .animation(.default, value: isLoading)
             .overlay { placeholder }
             .searchable(text: $query, prompt: "Station name")
-            .task(id: query) { await search() }
+            .task(id: term) { await search() }
             .navigationTitle("Add Channel")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -48,13 +39,31 @@ struct ChannelSearchView: View {
         #endif
     }
 
+    private var term: String { query.trimmingCharacters(in: .whitespaces) }
+
+    private func row(_ result: SearchResult, isSaved: Bool) -> some View {
+        Button {
+            let channel = Channel(result, position: Channel.nextPosition(after: channels))
+            context.insert(channel)
+            Task { await channel.refreshLogoIfNeeded() }
+        } label: {
+            HStack {
+                StationRow(name: result.name, favicon: result.favicon, detail: detail(result))
+                Spacer()
+                Image(systemName: isSaved ? "checkmark.circle.fill" : "plus.circle")
+                    .foregroundStyle(.tint)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isSaved)
+    }
+
     @ViewBuilder private var placeholder: some View {
-        if query.isEmpty {
-            ContentUnavailableView("Search Radio Stations", systemImage: "magnifyingglass")
-        } else if isLoading {
+        if isLoading {
             ProgressView()
         } else if let failure {
-            ContentUnavailableView("Search Failed", systemImage: "wifi.exclamationmark", description: Text(failure))
+            ContentUnavailableView(term.isEmpty ? "Couldn't Load Stations" : "Search Failed", systemImage: "wifi.exclamationmark", description: Text(failure))
         } else if results.isEmpty {
             ContentUnavailableView.search(text: query)
         }
@@ -67,17 +76,11 @@ struct ChannelSearchView: View {
 
     /// Debounced: `.task(id:)` cancels the previous run on every keystroke,
     /// so the API is only asked once typing pauses for half a second.
+    /// An empty search lists the most played stations, without waiting.
     private func search() async {
-        let term = query.trimmingCharacters(in: .whitespaces)
-        guard !term.isEmpty else {
-            results = []
-            failure = nil
-            isLoading = false
-            return
-        }
         isLoading = true
         do {
-            try await Task.sleep(for: .milliseconds(500))
+            if !term.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
             let found = try await RadioBrowser.search(name: term)
             guard !Task.isCancelled else { return }
             results = found
