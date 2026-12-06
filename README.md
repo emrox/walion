@@ -1,12 +1,23 @@
 # Walion
 
-Live stream player for iPhone, iPad and macOS, built with SwiftUI. Radio comes first; video is planned.
+Live stream player for iPhone, iPad and macOS, built with SwiftUI.
+
+Focus on simplicity and low battery usage.
+
+ 
+
+Currently only playing radio stations; adding video streaming is planned.
 
 <p align="center">
+
   <img src="docs/screenshots/01-home.png" width="200" alt="Home screen: recently played stations and the now-playing bar with the current song">
+
   <img src="docs/screenshots/02-channels.png" width="200" alt="Channel list with station logos, one station playing">
+
   <img src="docs/screenshots/03-search.png" width="200" alt="Searching radio-browser.info for stations to add">
+
   <img src="docs/screenshots/04-sleep-timer.png" width="200" alt="Sleep timer menu: 15 minutes, 30 minutes, 1 hour, custom">
+
 </p>
 
 ## Features
